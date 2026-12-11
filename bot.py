@@ -174,6 +174,24 @@ def load_env_file(path=".env"):
 
 load_env_file()
 
+# متغیرهای محیطی باید در سطح اصلی فایل تعریف شوند؛
+# چون توابع مختلف ربات مثل setup_commands و is_admin هم از آن‌ها استفاده می‌کنند.
+def _read_int_env(name, default="0"):
+    value = os.getenv(name, default)
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"متغیر {name} باید عدد صحیح باشد؛ مقدار فعلی معتبر نیست.")
+
+
+OWNER = _read_int_env("OWNER")
+START_LOG_GROUP_ID = _read_int_env("START_LOG_GROUP_ID")
+ACTIVITY_LOG_GROUP_ID = _read_int_env("ACTIVITY_LOG_GROUP_ID")
+ADMIN_LOG_GROUP_ID = _read_int_env("ADMIN_LOG_GROUP_ID")
+
+if OWNER <= 0:
+    raise SystemExit("❌ متغیر محیطی OWNER تنظیم نشده یا معتبر نیست.")
+
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 if not TOKEN:
@@ -6332,17 +6350,6 @@ async def auto_backup_loop():
 
 async def on_startup():
 
-    OWNER = int(os.getenv("OWNER", "0"))
-
-    START_LOG_GROUP_ID = int(os.getenv("START_LOG_GROUP_ID", "0"))
-
-    ACTIVITY_LOG_GROUP_ID = int(os.getenv("ACTIVITY_LOG_GROUP_ID", "0"))
-
-    ADMIN_LOG_GROUP_ID = int(os.getenv("ADMIN_LOG_GROUP_ID", "0"))
-
-    if OWNER == 0:
-        raise ValueError("OWNER is missing from Environment Variables")
-
     db.execute(
         """
         INSERT OR IGNORE INTO admins
@@ -6377,11 +6384,11 @@ if __name__ == "__main__":
 
     async def main():
 
-        await bot.delete_webhook(drop_pending_updates=True)
-
-        await on_startup()
-
         try:
+            await bot.delete_webhook(drop_pending_updates=True)
+
+            await on_startup()
+
             await dp.start_polling(bot)
         finally:
             await bot.session.close()
