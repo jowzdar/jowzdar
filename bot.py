@@ -6328,11 +6328,19 @@ async def auto_backup_loop():
 # STARTUP
 # =========================================================
 
+
 async def on_startup():
+
+    owner = os.getenv("OWNER")
+
+    if not owner:
+        raise ValueError("OWNER is missing from Environment Variables")
+
+    owner = int(owner)
 
     db.execute(
         "INSERT OR IGNORE INTO admins(user_id, role, created_at) VALUES(?, ?, ?)",
-        (OWNER, "owner", now_text())
+        (owner, "owner", now_text())
     )
     db.commit()
 
@@ -6350,7 +6358,7 @@ async def on_startup():
 
     print(
         "✅ Admin:",
-        OWNER
+        owner
     )
 
     print(
@@ -6375,6 +6383,7 @@ async def on_startup():
     await setup_commands()
 
     fire_and_forget(auto_backup_loop())
+
 
 
 # =========================================================
