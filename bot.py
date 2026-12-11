@@ -6329,60 +6329,43 @@ async def auto_backup_loop():
 # =========================================================
 
 
+
 async def on_startup():
 
-    owner = os.getenv("OWNER")
+    OWNER = int(os.getenv("OWNER", "0"))
 
-    if not owner:
+    START_LOG_GROUP_ID = int(os.getenv("START_LOG_GROUP_ID", "0"))
+
+    ACTIVITY_LOG_GROUP_ID = int(os.getenv("ACTIVITY_LOG_GROUP_ID", "0"))
+
+    ADMIN_LOG_GROUP_ID = int(os.getenv("ADMIN_LOG_GROUP_ID", "0"))
+
+    if OWNER == 0:
         raise ValueError("OWNER is missing from Environment Variables")
 
-    owner = int(owner)
-
     db.execute(
-        "INSERT OR IGNORE INTO admins(user_id, role, created_at) VALUES(?, ?, ?)",
-        (owner, "owner", now_text())
+        """
+        INSERT OR IGNORE INTO admins
+        (user_id, role, created_at)
+        VALUES (?, ?, ?)
+        """,
+        (OWNER, "owner", now_text())
     )
     db.commit()
 
-    print(
-        "==================================="
-    )
-
-    print(
-        "✅ ربات روستا فعال شد"
-    )
-
-    print(
-        "✅ Database: village.db"
-    )
-
-    print(
-        "✅ Admin:",
-        owner
-    )
-
-    print(
-        "✅ Start Log Group:",
-        START_LOG_GROUP_ID
-    )
-
-    print(
-        "✅ Activity Log Group:",
-        ACTIVITY_LOG_GROUP_ID
-    )
-
-    print(
-        "✅ Admin Log Group:",
-        ADMIN_LOG_GROUP_ID
-    )
-
-    print(
-        "==================================="
-    )
+    print("===================================")
+    print("✅ ربات روستا فعال شد")
+    print("✅ Database: village.db")
+    print("✅ Admin:", OWNER)
+    print("✅ Start Log Group:", START_LOG_GROUP_ID)
+    print("✅ Activity Log Group:", ACTIVITY_LOG_GROUP_ID)
+    print("✅ Admin Log Group:", ADMIN_LOG_GROUP_ID)
+    print("===================================")
 
     await setup_commands()
 
     fire_and_forget(auto_backup_loop())
+
 
 
 
