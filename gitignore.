@@ -1,0 +1,18 @@
+# اطلاعات حساس و داده‌های کاربران — هرگز آپلود نشوند
+.env
+*.env
+village.db
+village_backup_*.db
+village_auto_backup_*.db
+*.db-journal
+
+# پایتون
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ویرایشگرها
+.vscode/
+.idea/
+.DS_Store
