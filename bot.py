@@ -40,16 +40,51 @@ def _apply_row_styles(inline_keyboard):
 _NEUTRAL_WORDS = ("بازگشت", "منوی اصلی", "پنل مدیریت", "لغو", "رد کردن", "پایان جستجو", "🔙", "🏠")
 
 
-def _auto_style(text):
-    """آبی برای ناوبری، سبز برای کار مثبت، قرمز فقط حذف؛ بازگشت‌ها بی‌رنگ."""
+# گروه‌های رنگی دکمه‌ها (قابل تنظیم از پنل مدیریت)
+STYLE_GROUPS = {
+    "nav": ("دکمه‌های معمولی و ناوبری", "primary"),
+    "positive": ("دکمه‌های مثبت (➕ ✅ 👍)", "success"),
+    "delete": ("دکمه‌های حذف (🗑)", "danger"),
+    "back": ("بازگشت، لغو و منوی اصلی", "none"),
+}
+STYLE_COLORS = {
+    "primary": ("🔵 آبی", "primary"),
+    "success": ("🟢 سبز", "success"),
+    "danger": ("🔴 قرمز", "danger"),
+    "none": ("⚪ بی‌رنگ", None),
+}
+_style_cache = {}
+
+
+def _style_group(text):
     t = text or ""
     if any(w in t for w in _NEUTRAL_WORDS):
-        return None
+        return "back"
     if "🗑" in t:
-        return "danger"
+        return "delete"
     if t.startswith(("👍", "➕", "✅")):
-        return "success"
-    return "primary"
+        return "positive"
+    return "nav"
+
+
+def get_style_choice(group):
+    """رنگ انتخاب‌شده‌ی یک گروه (primary/success/danger/none)؛ پیش‌فرض در صورت نبودن تنظیم."""
+    if group in _style_cache:
+        return _style_cache[group]
+    choice = STYLE_GROUPS[group][1]
+    try:
+        v = get_setting("btn_color_" + group, "")
+        if v in STYLE_COLORS:
+            choice = v
+    except Exception:
+        pass
+    _style_cache[group] = choice
+    return choice
+
+
+def _auto_style(text):
+    """رنگ دکمه از روی گروهش و تنظیمات پنل مدیریت (پیش‌فرض: آبی/سبز/قرمز/بی‌رنگ)."""
+    return STYLE_COLORS[get_style_choice(_style_group(text))][1]
 
 
 def _force_set(obj, name, value):
@@ -174,28 +209,28 @@ def load_env_file(path=".env"):
 
 load_env_file()
 
-# متغیرهای محیطی باید در سطح اصلی فایل تعریف شوند؛
-# چون توابع مختلف ربات مثل setup_commands و is_admin هم از آن‌ها استفاده می‌کنند.
-def _read_int_env(name, default="0"):
-    value = os.getenv(name, default)
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"متغیر {name} باید عدد صحیح باشد؛ مقدار فعلی معتبر نیست.")
-
-
-OWNER = _read_int_env("OWNER")
-START_LOG_GROUP_ID = _read_int_env("START_LOG_GROUP_ID")
-ACTIVITY_LOG_GROUP_ID = _read_int_env("ACTIVITY_LOG_GROUP_ID")
-ADMIN_LOG_GROUP_ID = _read_int_env("ADMIN_LOG_GROUP_ID")
-
-if OWNER <= 0:
-    raise SystemExit("❌ متغیر محیطی OWNER تنظیم نشده یا معتبر نیست.")
-
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 
 if not TOKEN:
     raise SystemExit("❌ متغیر محیطی TELEGRAM_BOT_TOKEN تنظیم نشده است.")
+
+def _env_int(name):
+    raw = (os.getenv(name) or "").strip()
+    try:
+        return int(raw) if raw else 0
+    except ValueError:
+        raise SystemExit(f"❌ مقدار {name} در .env باید عدد باشد (مثلاً -1001234567890).")
+
+
+# آیدی‌ها فقط از .env / متغیرهای محیطی خوانده می‌شن (نه از داخل کد)
+OWNER = _env_int("OWNER")
+START_LOG_GROUP_ID = _env_int("START_LOG_GROUP_ID")
+ACTIVITY_LOG_GROUP_ID = _env_int("ACTIVITY_LOG_GROUP_ID")
+ADMIN_LOG_GROUP_ID = _env_int("ADMIN_LOG_GROUP_ID")
+USER_MESSAGE_GROUP_ID = _env_int("USER_MESSAGE_GROUP_ID")
+
+if OWNER == 0:
+    raise SystemExit("❌ متغیر OWNER (آیدی عددی مالک ربات) در .env تنظیم نشده است.")
 
 VILLAGE_NAME = "روستای جوزدر"
 
@@ -2922,7 +2957,8 @@ def admin_panel():
         InlineKeyboardButton("👥 کاربران و مدیران", callback_data="admin_users", style="primary")
     )
     kb.row(
-        InlineKeyboardButton("💾 بکاپ دیتابیس", callback_data="admin_backup", style="primary")
+        InlineKeyboardButton("💾 بکاپ دیتابیس", callback_data="admin_backup", style="primary"),
+        InlineKeyboardButton("🎨 رنگ دکمه‌ها", callback_data="admin_colors", style="primary")
     )
     kb.row(
         InlineKeyboardButton("🏠 منوی اصلی", callback_data="back_main", style="primary")
@@ -2951,6 +2987,87 @@ async def admin_panel_callback(
     )
 
     await call.answer()
+
+
+# =========================================================
+# BUTTON COLORS (ADMIN)
+# =========================================================
+
+def colors_keyboard():
+    kb = InlineKeyboardMarkup(row_width=1)
+    for g, (label, _d) in STYLE_GROUPS.items():
+        cur = STYLE_COLORS[get_style_choice(g)][0].split()[0]
+        kb.row(InlineKeyboardButton(f"{cur} {label}", callback_data=f"admin_colorgrp_{g}"))
+    kb.row(InlineKeyboardButton("↩️ بازگشت به رنگ‌های پیش‌فرض", callback_data="admin_color_reset"))
+    kb.row(InlineKeyboardButton("‹ پنل مدیریت", callback_data="admin_panel"))
+    return kb
+
+
+@dp.callback_query(F.data == "admin_colors")
+async def admin_colors(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        return await call.answer("⛔ متأسفانه شما به این بخش دسترسی ندارید.", show_alert=True)
+    await safe_edit_or_send(
+        call,
+        screen("🎨 رنگ دکمه‌ها", "هر گروه از دکمه‌ها را که می‌خواهید رنگ‌شان را عوض کنید انتخاب بفرمایید:"),
+        colors_keyboard()
+    )
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_colorgrp_"))
+async def admin_color_pick(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        return await call.answer("⛔ متأسفانه شما به این بخش دسترسی ندارید.", show_alert=True)
+    g = call.data[len("admin_colorgrp_"):]
+    if g not in STYLE_GROUPS:
+        return await call.answer()
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.add(*[
+        InlineKeyboardButton(lbl, callback_data=f"admin_color_set_{g}_{key}")
+        for key, (lbl, _v) in STYLE_COLORS.items()
+    ])
+    kb.row(InlineKeyboardButton("‹ بازگشت", callback_data="admin_colors"))
+    await safe_edit_or_send(
+        call,
+        screen("🎨 " + STYLE_GROUPS[g][0], "رنگ مورد نظر را انتخاب بفرمایید:"),
+        kb
+    )
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_color_set_"))
+async def admin_color_set(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        return await call.answer("⛔ متأسفانه شما به این بخش دسترسی ندارید.", show_alert=True)
+    rest = call.data[len("admin_color_set_"):]
+    g, _, key = rest.partition("_")
+    if g not in STYLE_GROUPS or key not in STYLE_COLORS:
+        return await call.answer()
+    set_setting("btn_color_" + g, key)
+    _style_cache.pop(g, None)
+    await safe_edit_or_send(
+        call,
+        screen("🎨 رنگ دکمه‌ها", f"✅ رنگ «{STYLE_GROUPS[g][0]}» روی {STYLE_COLORS[key][0]} تنظیم شد."),
+        colors_keyboard()
+    )
+    await call.answer("ذخیره شد ✅")
+
+
+@dp.callback_query(F.data == "admin_color_reset")
+async def admin_color_reset(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        return await call.answer("⛔ متأسفانه شما به این بخش دسترسی ندارید.", show_alert=True)
+    for g in STYLE_GROUPS:
+        db.execute("DELETE FROM settings WHERE key = ?", ("btn_color_" + g,))
+    db.commit()
+    _style_cache.clear()
+    await safe_edit_or_send(
+        call,
+        screen("🎨 رنگ دکمه‌ها", "✅ رنگ‌ها به حالت پیش‌فرض برگشتند."),
+        colors_keyboard()
+    )
+    await call.answer("انجام شد ✅")
 
 
 @dp.callback_query(F.data == "admin_cancel")
@@ -6384,11 +6501,11 @@ if __name__ == "__main__":
 
     async def main():
 
+        await bot.delete_webhook(drop_pending_updates=True)
+
+        await on_startup()
+
         try:
-            await bot.delete_webhook(drop_pending_updates=True)
-
-            await on_startup()
-
             await dp.start_polling(bot)
         finally:
             await bot.session.close()
